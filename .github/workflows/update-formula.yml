@@ -55,8 +55,16 @@ jobs:
       # something, so a quiet day costs almost nothing.
       - id: compare
         run: |
-          latest=$(curl -fsSL https://pypi.org/pypi/tasqr-mcp/json \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["info"]["version"])')
+          curl -fsSL https://pypi.org/pypi/tasqr-mcp/json -o pypi.json
+          latest=$(python3 -c 'import json; print(json.load(open("pypi.json"))["info"]["version"])')
+          # Homebrew ignores PyPI releases less than a day old, so that a compromised
+          # one has time to be caught. Wait it out here instead of failing below.
+          old_enough=$(python3 -c '
+          import json
+          from datetime import datetime, timedelta, timezone
+          files = json.load(open("pypi.json"))["urls"]
+          newest = max(datetime.fromisoformat(f["upload_time_iso_8601"]) for f in files)
+          print(str(datetime.now(timezone.utc) - newest >= timedelta(days=1)).lower())')
           current=$(sed -n 's|.*/tasqr_mcp-\(.*\)\.tar\.gz".*|\1|p' Formula/tasqr-mcp.rb | head -1)
           if [ -z "$current" ]; then
             echo "::error::could not read the current version out of the formula"
@@ -67,6 +75,9 @@ jobs:
           if [ "$latest" = "$current" ]; then
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "Formula is current at $current."
+          elif [ "$old_enough" != "true" ]; then
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PyPI has $latest, but it is less than a day old. A later run will pick it up."
           else
             echo "needs_update=true" >> "$GITHUB_OUTPUT"
             echo "PyPI has $latest, formula has $current."
