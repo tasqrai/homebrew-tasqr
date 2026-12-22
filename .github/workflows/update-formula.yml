@@ -96,11 +96,8 @@ jobs:
       - name: Point the formula at the new sdist
         run: python3 .github/scripts/bump_formula.py "${{ needs.check.outputs.latest }}"
 
-      # Homebrew ignores PyPI releases less than a day old, so a fresh tasqr-mcp would
-      # fail here. The flag exempts only tasqr-mcp, which we publish ourselves; its
-      # dependencies still have to be a day old.
       - name: Regenerate resource blocks
-        run: brew update-python-resources --ignore-main-package-cooldown tasqrai/tasqr/tasqr-mcp
+        run: brew update-python-resources tasqrai/tasqr/tasqr-mcp
 
       # The gate that replaces a human reviewer. Must run before install: this runner
       # has a Rust toolchain, so a compiled dependency would build green here and

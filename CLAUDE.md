@@ -29,7 +29,7 @@ The full release loop, which is also what CI runs step for step:
 
 ```bash
 python3 .github/scripts/bump_formula.py <version>       # url + sha256 only
-brew update-python-resources --ignore-main-package-cooldown tasqrai/tasqr/tasqr-mcp  # regenerates every resource block
+brew update-python-resources tasqrai/tasqr/tasqr-mcp    # regenerates every resource block
 python3 .github/scripts/check_pure_python.py            # MUST run before install (see below)
 brew audit --strict --online tasqrai/tasqr/tasqr-mcp
 brew install --formula tasqrai/tasqr/tasqr-mcp && brew test tasqrai/tasqr/tasqr-mcp
@@ -58,7 +58,7 @@ A new pure-Python dependency needs nothing. A new *compiled* one needs its own H
 - `bump_formula.py` rewrites only the **first** `url` / `sha256` in the file (`count=1`, `^  ` anchored at two-space indent). The resource blocks carry the same two keys at four-space indent; a rewrite that loses that anchoring strands the formula on a broken dependency tree. It exits non-zero if it can't find exactly one of each, so don't reindent the top-level pair.
 - The version is not stored as a field — everything derives it by regex from the sdist filename in the `url`. The workflow's check job (`sed -n 's|.*/tasqr_mcp-\(.*\)\.tar\.gz".*|\1|p'`) and `check_pure_python.py`'s version parse both depend on the `<name>-<version>.tar.gz` shape.
 - `depends_on "python@3.14"` is **not** automated. When Homebrew retires that formula the tap breaks with no warning; it takes a manual bump.
-- Resource blocks are generated, never hand-edited — regenerate with `brew update-python-resources`. Homebrew ignores PyPI releases less than a day old; `--ignore-main-package-cooldown` exempts `tasqr-mcp` itself so a new release can be packaged at once. Its dependencies still wait the day.
+- Resource blocks are generated, never hand-edited — regenerate with `brew update-python-resources`.
 
 ## Releases are automated, not unreviewed
 
