@@ -71,12 +71,17 @@ jobs:
             echo "::error::could not read the current version out of the formula"
             exit 1
           fi
+          # Compare as Python versions: `sort -V` ranks 1.0.0rc1 above 1.0.0.
+          older=$(python3 -c '
+          import sys
+          from pip._vendor.packaging.version import Version
+          print(str(Version(sys.argv[1]) < Version(sys.argv[2])).lower())' "$latest" "$current")
           echo "latest=$latest"   >> "$GITHUB_OUTPUT"
           echo "current=$current" >> "$GITHUB_OUTPUT"
           if [ "$latest" = "$current" ]; then
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "Formula is current at $current."
-          elif [ "$(printf '%s\n' "$latest" "$current" | sort -V | tail -1)" = "$current" ]; then
+          elif [ "$older" = "true" ]; then
             # PyPI reports an older version when the newest release is yanked.
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "::warning::PyPI's latest is $latest, older than the formula's $current. Was $current yanked?"
