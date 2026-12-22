@@ -22,7 +22,7 @@ on:
     types: [tasqr-mcp-released]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-formula
@@ -49,8 +49,13 @@ jobs:
       latest: ${{ steps.compare.outputs.latest }}
       current: ${{ steps.compare.outputs.current }}
       needs_update: ${{ steps.compare.outputs.needs_update }}
+      commit: ${{ steps.compare.outputs.commit }}
     steps:
+      # The branch as it is now, not as it was when a queued run was triggered. The
+      # later jobs use the commit this one checked.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
 
       # Cheap on a Linux runner. The macOS job below only starts if this finds
       # something, so a quiet day costs almost nothing.
@@ -71,11 +76,29 @@ jobs:
             echo "::error::could not read the current version out of the formula"
             exit 1
           fi
-          echo "latest=$latest"   >> "$GITHUB_OUTPUT"
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          if [ "$latest" = "$current" ]; then
+          # Every release being yanked is the only way PyPI's latest is a yanked one.
+          yanked=$(python3 -c 'import json; print(str(json.load(open("pypi.json"))["info"]["yanked"]).lower())')
+          # Compare as Python versions: `sort -V` ranks 1.0.0rc1 above 1.0.0.
+          order=$(python3 -c '
+          import sys
+          from pip._vendor.packaging.version import Version
+          latest, current = map(Version, sys.argv[1:])
+          print("newer" if latest > current else "older" if latest < current else "same")' "$latest" "$current")
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "latest=$latest"
+            echo "current=$current"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$order" = "same" ]; then
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "Formula is current at $current."
+          elif [ "$order" = "older" ]; then
+            # PyPI reports an older version when the newest release is yanked.
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::PyPI's latest is $latest, older than the formula's $current. Was $current yanked?"
+          elif [ "$yanked" != "false" ]; then
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::PyPI has $latest, but it is yanked."
           elif [ "$old_enough" != "true" ]; then
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "::notice::PyPI has $latest, but it is less than a day old. A later run will pick it up."
@@ -88,8 +111,13 @@ jobs:
     needs: check
     if: needs.check.outputs.needs_update == 'true'
     runs-on: macos-latest
+    # This job runs code from PyPI packages, so it gets no write access. The push job
+    # below has that, and runs none of their code.
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
 
       # Homebrew only reads formulae from inside its own tree, and since 6.0 it
       # refuses untrusted third-party taps outright.
@@ -106,7 +134,9 @@ jobs:
           brew untap aws/tap || true
 
       - name: Point the formula at the new sdist
-        run: python3 .github/scripts/bump_formula.py "${{ needs.check.outputs.latest }}"
+        env:
+          LATEST: ${{ needs.check.outputs.latest }}
+        run: python3 .github/scripts/bump_formula.py "$LATEST"
 
       - name: Regenerate resource blocks
         run: brew update-python-resources tasqrai/tasqr/tasqr-mcp
@@ -120,12 +150,38 @@ jobs:
       - name: Audit
         run: brew audit --strict --online tasqrai/tasqr/tasqr-mcp
 
+      # Before the install, so that nothing the packages run can change what is pushed.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: formula
+          path: Formula/tasqr-mcp.rb
+          if-no-files-found: error
+
       - name: Install and test
         run: |
           brew install --formula tasqrai/tasqr/tasqr-mcp
           brew test tasqrai/tasqr/tasqr-mcp
 
+  push:
+    needs: [check, update]
+    # Only from main: this pushes its checkout to main, so a run started from a branch
+    # would push that branch's commits along with the formula.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          fetch-depth: 0 # the rebase below needs history if main has moved
+      - uses: actions/download-artifact@v8
+        with:
+          name: formula
+          path: Formula
       - name: Push
+        env:
+          LATEST: ${{ needs.check.outputs.latest }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -134,6 +190,6 @@ jobs:
             echo "::error::nothing changed, but PyPI reported a new version"
             exit 1
           fi
-          git commit -m "tasqr-mcp ${{ needs.check.outputs.latest }}"
+          git commit -m "tasqr-mcp $LATEST"
           git pull --rebase origin main
           git push origin HEAD:main
