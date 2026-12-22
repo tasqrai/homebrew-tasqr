@@ -22,7 +22,7 @@ on:
     types: [tasqr-mcp-released]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-formula
@@ -76,6 +76,10 @@ jobs:
           if [ "$latest" = "$current" ]; then
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "Formula is current at $current."
+          elif [ "$(printf '%s\n' "$latest" "$current" | sort -V | tail -1)" = "$current" ]; then
+            # PyPI reports an older version when the newest release is yanked.
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::PyPI's latest is $latest, older than the formula's $current. Was $current yanked?"
           elif [ "$old_enough" != "true" ]; then
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
             echo "::notice::PyPI has $latest, but it is less than a day old. A later run will pick it up."
@@ -86,8 +90,12 @@ jobs:
 
   update:
     needs: check
-    if: needs.check.outputs.needs_update == 'true'
+    # Only from main: the last step pushes this checkout to main, so a run started
+    # from a branch would push that branch's commits along with the formula.
+    if: needs.check.outputs.needs_update == 'true' && github.ref == 'refs/heads/main'
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
