@@ -31,8 +31,9 @@ concurrency:
 jobs:
   # GitHub turns off scheduled workflows in a public repo after 60 days without
   # activity, and a disabled workflow can't be started by hand either. Enabling the
-  # workflow again on every run keeps that from happening. It needs only this run's
-  # own token, and it is a separate job so that no other job gets `actions: write`.
+  # workflow again on every run is meant to restart that count. GitHub doesn't
+  # document that it does. It needs only this run's own token, and it is a separate
+  # job so that no other job gets `actions: write`.
   keep-enabled:
     runs-on: ubuntu-latest
     permissions:
