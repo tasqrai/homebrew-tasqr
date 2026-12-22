@@ -7,7 +7,7 @@
 #
 # To do it by hand, or to finish a run that failed: point url/sha256 at the new sdist
 # (.github/scripts/bump_formula.py <version>), then
-#   brew update-python-resources tasqrai/tasqr/tasqr-mcp
+#   brew update-python-resources --ignore-main-package-cooldown tasqrai/tasqr/tasqr-mcp
 #   python3 .github/scripts/check_pure_python.py
 #   brew audit --strict --online tasqrai/tasqr/tasqr-mcp
 #   brew install --formula tasqrai/tasqr/tasqr-mcp && brew test tasqrai/tasqr/tasqr-mcp
