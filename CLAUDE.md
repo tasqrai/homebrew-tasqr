@@ -62,6 +62,8 @@ A new pure-Python dependency needs nothing. A new *compiled* one needs its own H
 
 ## Releases are automated, not unreviewed
 
-`update-formula.yml` commits straight to `main` (weekly Monday cron, `workflow_dispatch`, or a `tasqr-mcp-released` `repository_dispatch` that `tasqr-mcp-python` can fire after publishing). This is intentional: every release it reacts to already passed a human gate in `tasqr-mcp-python`, where publishing requires an explicit Actions run. `check_pure_python.py` stands in for the reviewer.
+`update-formula.yml` commits straight to `main` (daily cron, `workflow_dispatch`, or a `tasqr-mcp-released` `repository_dispatch`). This is intentional: every release it reacts to already passed a human gate in `tasqr-mcp-python`, where publishing requires an explicit Actions run. `check_pure_python.py` stands in for the reviewer.
 
-The cheap version check runs on Linux and gates a macOS job, so a quiet week costs almost nothing. If a run fails partway, `main` is still on the last known-good formula — recover by running the loop above by hand.
+The cheap version check runs on Linux and gates a macOS job, so a quiet day costs almost nothing. It also waits until a release is a day old, because Homebrew ignores newer PyPI releases to give a compromised one time to be caught. Keep that wait: don't pass `--ignore-main-package-cooldown`. If a run fails partway, `main` is still on the last known-good formula — recover by running the loop above by hand.
+
+GitHub disables scheduled workflows in a public repo after 60 days without activity, which also blocks starting them by hand. The `keep-enabled` job re-enables the workflow on every run to prevent that. This is a common workaround, but GitHub doesn't document that it restarts the 60-day count, so don't treat it as a guarantee. If the workflow is disabled anyway, run `gh workflow enable update-formula.yml --repo tasqrai/homebrew-tasqr`.
